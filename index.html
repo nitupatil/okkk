@@ -4,10 +4,7 @@
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
   <title>Local Enquiry — Drop Request</title>
-
-  <!-- Leaflet CSS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
   <style>
     :root{--accent:#0b76ef;--muted:#666}
     body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial; margin:0; padding:16px; max-width:920px; margin-left:auto; margin-right:auto}
@@ -29,7 +26,6 @@
     .small{font-size:0.85rem; color:var(--muted)}
     .inline{display:inline-block}
     .top-actions{display:flex; gap:8px; margin-top:8px}
-    /* Autocomplete dropdown */
     .autocomplete { position: relative; }
     .suggestions { position: absolute; left: 0; right: 0; top: calc(100% + 6px); background: white; border:1px solid #ddd; z-index: 2000; max-height:200px; overflow:auto; border-radius:6px; box-shadow:0 8px 20px rgba(0,0,0,0.08) }
     .suggestion { padding:8px 10px; cursor:pointer; border-bottom:1px solid #f2f2f2 }
@@ -40,7 +36,7 @@
 </head>
 <body>
   <h1>Drop an Enquiry</h1>
-  <p class="lead">Tell nearby shops what you need — choose location by using your device or by typing/selecting an address, or drag the marker.</p>
+  <p class="lead">Tell nearby shops what you need — choose location, upload a photo, and submit.</p>
 
   <form id="enquiryForm" autocomplete="off">
     <label>
@@ -79,7 +75,7 @@
       </label>
 
       <div style="min-width:160px">
-        <label class="inline">Prefered search radius</label>
+        <label class="inline">Preferred search radius</label>
         <select id="radius" style="margin-top:6px">
           <option value="2">2 km</option>
           <option value="5" selected>5 km</option>
@@ -90,10 +86,10 @@
     </div>
 
     <label class="autocomplete">
-      Address (type to search, or use location button)
-      <input id="address" type="text" placeholder="Start typing address — suggestions will appear" />
+      Address (type to search)
+      <input id="address" type="text" placeholder="Start typing address — suggestions appear" />
       <div id="addrSuggestions" class="suggestions" style="display:none"></div>
-      <div class="small-muted">Select a suggestion to place the marker like food apps.</div>
+      <div class="small-muted">Select a suggestion to move the marker.</div>
     </label>
 
     <div class="top-actions">
@@ -113,9 +109,7 @@
     <div id="status" class="status small"></div>
   </form>
 
-  <!-- Leaflet JS -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
   <script>
     // ===== CONFIG =====
     const WEBAPP_URL = "https://script.google.com/macros/s/AKfycbxAjfhcRwgthLi7Le09Tdf3XVOpMOb16STK0q85Xnz97hV2eU2yUxffWdctpCUXNbVi/exec";
@@ -134,21 +128,14 @@
     const form = document.getElementById('enquiryForm');
 
     let map, marker;
-    // fallback center (New Delhi)
-    let initialLatLng = { lat: 28.613939, lng: 77.209021 };
+    let initialLatLng = { lat: 28.613939, lng: 77.209021 }; // fallback
 
-    // ========== Map init ==========
     function initMap() {
       map = L.map(mapEl).setView([initialLatLng.lat, initialLatLng.lng], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors'
-      }).addTo(map);
-
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
       marker = L.marker([initialLatLng.lat, initialLatLng.lng], { draggable: true }).addTo(map);
       marker.on('dragend', onMarkerMoved);
       map.on('click', onMapClick);
-
       latInput.value = initialLatLng.lat.toFixed(6);
       lngInput.value = initialLatLng.lng.toFixed(6);
       reverseGeocode(initialLatLng.lat, initialLatLng.lng);
@@ -176,50 +163,40 @@
       reverseGeocode(lat, lng);
     }
 
-    // ========== Reverse geocode (Nominatim) ==========
+    // Reverse geocode (Nominatim)
     async function reverseGeocode(lat, lng) {
       try {
         addressInput.value = "Looking up address…";
         const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&addressdetails=1`;
         const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
-        if (!res.ok) {
-          addressInput.value = "";
-          statusEl.textContent = "Reverse geocode failed: " + res.status;
-          return;
-        }
+        if (!res.ok) { addressInput.value=""; statusEl.textContent="Reverse geocode failed: "+res.status; return; }
         const json = await res.json();
-        const display = json.display_name || (json.address ? Object.values(json.address).join(", ") : "");
-        addressInput.value = display;
+        addressInput.value = json.display_name || "";
         statusEl.textContent = "";
       } catch (err) {
+        console.error('reverseGeocode err', err);
         addressInput.value = "";
         statusEl.textContent = "Reverse geocode error";
-        console.error(err);
       }
     }
 
-    // ========== Address autocomplete (Nominatim search) ==========
+    // Autocomplete (Nominatim search)
     let addrTimer = null;
     addressInput.addEventListener('input', (e) => {
       const q = e.target.value.trim();
       if (addrTimer) clearTimeout(addrTimer);
       if (!q) { addrSuggestions.style.display = 'none'; return; }
-      addrTimer = setTimeout(() => {
-        fetchAddressSuggestions(q);
-      }, 300);
+      addrTimer = setTimeout(() => fetchAddressSuggestions(q), 300);
     });
 
     async function fetchAddressSuggestions(query) {
       const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(query)}&addressdetails=1&limit=6`;
       try {
-        const res = await fetch(url, { headers:{ 'Accept-Language': 'en' } });
-        if (!res.ok) { console.warn('Nominatim search status', res.status); addrSuggestions.style.display='none'; return; }
+        const res = await fetch(url, { headers: { 'Accept-Language': 'en' }});
+        if (!res.ok) { addrSuggestions.style.display='none'; return; }
         const list = await res.json();
         renderSuggestions(list || []);
-      } catch (err) {
-        console.error('Nominatim search error', err);
-        addrSuggestions.style.display = 'none';
-      }
+      } catch (err) { console.error('Nominatim search', err); addrSuggestions.style.display='none'; }
     }
 
     function renderSuggestions(items) {
@@ -239,36 +216,24 @@
       addrSuggestions.style.display = 'block';
     }
 
-    // click outside to close suggestions
     document.addEventListener('click', (ev) => {
-      if (!addressInput.contains(ev.target) && !addrSuggestions.contains(ev.target)) {
-        addrSuggestions.style.display = 'none';
-      }
+      if (!addressInput.contains(ev.target) && !addrSuggestions.contains(ev.target)) addrSuggestions.style.display = 'none';
     });
 
-    // ========== Geolocation (user device) ==========
+    // Geolocation
     function useMyLocation() {
-      if (!navigator.geolocation) {
-        statusEl.textContent = "Geolocation not supported by this browser.";
-        return;
-      }
+      if (!navigator.geolocation) { statusEl.textContent = "Geolocation unsupported"; return; }
       statusEl.textContent = "Getting your location…";
       navigator.geolocation.getCurrentPosition(pos => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
+        const lat = pos.coords.latitude, lng = pos.coords.longitude;
         setMarker(lat, lng, 15);
-        statusEl.textContent = "Location set. You can fine-tune by moving the marker.";
-      }, err => {
-        console.warn(err);
-        statusEl.textContent = "Couldn't get location — permission denied or unavailable.";
-      }, { enableHighAccuracy: true, timeout: 10000 });
+        statusEl.textContent = "Location set — fine-tune by moving the marker.";
+      }, err => { console.warn(err); statusEl.textContent = "Couldn't get location — permission denied or unavailable."; }, { enableHighAccuracy: true, timeout: 10000 });
     }
 
-    function resetMarker() {
-      setMarker(initialLatLng.lat, initialLatLng.lng, 13);
-    }
+    function resetMarker() { setMarker(initialLatLng.lat, initialLatLng.lng, 13); }
 
-    // ========== Upload image to backend (multipart) ==========
+    // Upload image to backend (FormData) - returns URL or null
     async function uploadImageToBackend(file) {
       if (!file) return null;
       statusEl.textContent = "Uploading image…";
@@ -277,25 +242,21 @@
       fd.append('file', file);
       try {
         const res = await fetch(WEBAPP_URL, { method: 'POST', body: fd });
-        // attempt to parse JSON
         const txt = await res.text();
-        let json = {};
-        try { json = JSON.parse(txt); } catch(e) { json = { ok:false, error: 'Invalid JSON from upload' , raw: txt }; }
-        if (json.ok && json.url) {
-          return json.url;
-        } else {
-          statusEl.textContent = "Image upload failed: " + (json.error || JSON.stringify(json));
-          console.warn('Image upload response:', json);
-          return null;
-        }
+        let json;
+        try { json = JSON.parse(txt); } catch(e){ json = { ok:false, error: 'Invalid JSON from upload', raw: txt }; }
+        if (json && json.ok && json.url) return json.url;
+        statusEl.textContent = "Image upload failed: " + (json.error || JSON.stringify(json));
+        console.warn('upload response', json);
+        return null;
       } catch (err) {
+        console.error('uploadImageToBackend fetch err', err);
         statusEl.textContent = "Image upload network error";
-        console.error(err);
         return null;
       }
     }
 
-    // ========== Submit enquiry ==========
+    // Submit: use FormData (not JSON) to avoid OPTIONS preflight
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       sendBtn.disabled = true;
@@ -316,93 +277,77 @@
         return;
       }
 
-      // Optional photo upload
+      // 1) upload photo (if any)
       let photoUrl = "";
       const file = photoInput.files[0];
       if (file) {
         const url = await uploadImageToBackend(file);
-        if (url) {
-          photoUrl = url;
-        } else {
-          // continue but notify user
-          statusEl.textContent = "Continuing without photo (upload failed).";
-        }
+        if (url) photoUrl = url;
+        else statusEl.textContent = "Continuing without photo (upload failed).";
       }
 
-      statusEl.textContent = "Sending enquiry to nearby shops…";
+      statusEl.textContent = "Sending enquiry to backend (FormData)...";
 
-      const payload = {
-        action: "addRequest",
-        name,
-        contact,
-        category,
-        area: address || "",
-        lat: lat,
-        lng: lng,
-        message,
-        photoUrl,
-        radius // optional
-      };
+      // 2) prepare FormData for addRequest
+      const fd = new FormData();
+      fd.append('action','addRequest');
+      fd.append('name', name);
+      fd.append('contact', contact);
+      fd.append('category', category);
+      fd.append('message', message);
+      fd.append('radius', radius);
+      fd.append('lat', lat);
+      fd.append('lng', lng);
+      fd.append('area', address);
+      fd.append('photoUrl', photoUrl);
 
+      // NOTE: IMPORTANT — do NOT set headers manually (no 'Content-Type') so browser sets multipart/form-data and avoids preflight.
       try {
-        const resp = await fetch(WEBAPP_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
+        const res = await fetch(WEBAPP_URL, { method: 'POST', body: fd });
+        const txt = await res.text();
+        let json;
+        try { json = JSON.parse(txt); } catch(e){ json = { ok:false, error: 'Invalid JSON from server', raw: txt }; }
 
-        // In many CORS cases the browser throws a network error before we can read response.
-        // If we get here, at least network worked; parse response text for helpful message.
-        const txt = await resp.text();
-        let json = {};
-        try { json = JSON.parse(txt); } catch(e) { json = { ok:false, error:'Invalid JSON from server', raw: txt }; }
-
-        if (!resp.ok) {
-          statusEl.textContent = `Server returned ${resp.status} ${resp.statusText} — ${json.error || txt}`;
-          console.error('Server error response:', resp.status, txt);
+        if (!res.ok) {
+          statusEl.textContent = `Server returned ${res.status} — ${json.error || txt}`;
+          console.error('server error body', txt);
         } else if (json.ok) {
           statusEl.textContent = `Enquiry submitted. ${json.notifiedCount || 0} shop(s) notified. Request ID: ${json.requestId || ""}`;
           form.reset();
         } else {
           statusEl.textContent = "Server error: " + (json.error || JSON.stringify(json));
-          console.warn('Server returned ok:false', json);
+          console.warn('server responded ok:false', json);
         }
       } catch (err) {
-        // This catch usually indicates a network-level / CORS error (fetch blocked)
+        console.error('fetch addRequest error', err);
         statusEl.textContent = "Network error while sending enquiry — see console for details.";
-        console.error('Fetch error:', err);
-        // Quick hint for the user
-        statusEl.innerHTML += "<br/><small class='small'>If you're running this file from file:// the browser blocks network requests. Serve over http(s) (e.g., use Live Server).</small>";
+        statusEl.innerHTML += "<br/><small>If you see 'Failed to fetch', check the webapp deployment permissions and that you're serving this page over http(s).</small>";
       } finally {
         sendBtn.disabled = false;
       }
     });
 
-    // When lat/lng inputs are manually edited, move marker and reverse geocode
+    // lat/lng manual edit
     latInput.addEventListener('change', () => {
-      const lat = parseFloat(latInput.value);
-      const lng = parseFloat(lngInput.value);
-      if (!isNaN(lat) && !isNaN(lng)) setMarker(lat, lng, 15);
+      const lat = parseFloat(latInput.value), lng = parseFloat(lngInput.value);
+      if (!isNaN(lat) && !isNaN(lng)) setMarker(lat,lng,15);
     });
     lngInput.addEventListener('change', () => {
-      const lat = parseFloat(latInput.value);
-      const lng = parseFloat(lngInput.value);
-      if (!isNaN(lat) && !isNaN(lng)) setMarker(lat, lng, 15);
+      const lat = parseFloat(latInput.value), lng = parseFloat(lngInput.value);
+      if (!isNaN(lat) && !isNaN(lng)) setMarker(lat,lng,15);
     });
 
-    // wire buttons
     locBtn.addEventListener('click', useMyLocation);
     resetBtn.addEventListener('click', resetMarker);
 
-    // init
     window.addEventListener('load', () => {
       initMap();
-      // attempt to use quick geolocation on load for immediate suggestion (optional)
+      // try quick geolocation to suggest location on load (non-blocking)
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(pos => {
           initialLatLng = { lat: pos.coords.latitude, lng: pos.coords.longitude };
           setMarker(initialLatLng.lat, initialLatLng.lng, 15);
-        }, ()=>{/* ignore if user blocks */}, { enableHighAccuracy: false, timeout: 5000 });
+        }, ()=>{/* ignore */}, { enableHighAccuracy:false, timeout:5000 });
       }
     });
   </script>
